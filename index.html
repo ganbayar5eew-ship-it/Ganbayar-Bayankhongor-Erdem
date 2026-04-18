@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Улсын шалгалтын систем | ABCD</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    <style>
+        :root { --primary: #4834d4; --success: #2ecc71; --error: #e74c3c; --bg: #f0f2f5; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: var(--bg); display: flex; justify-content: center; padding: 20px; margin: 0; }
+        .container { background: white; padding: 30px; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); width: 100%; max-width: 500px; }
+        
+        /* Login Screen */
+        h2 { text-align: center; color: #2d3436; margin-bottom: 25px; }
+        input, select { width: 100%; padding: 12px; margin: 10px 0; border: 2px solid #eee; border-radius: 12px; font-size: 16px; box-sizing: border-box; outline: none; transition: 0.3s; }
+        input:focus, select:focus { border-color: var(--primary); }
+        .btn-login { background: var(--primary); color: white; border: none; padding: 15px; width: 100%; border-radius: 12px; font-weight: bold; cursor: pointer; font-size: 16px; margin-top: 10px; }
+        .btn-login:hover { opacity: 0.9; }
+
+        /* Main Content */
+        #main-content { display: none; }
+        .user-header { background: #f8f9fa; padding: 15px; border-radius: 12px; margin-bottom: 20px; font-size: 14px; border-left: 5px solid var(--primary); }
+        .status-bar { text-align: center; color: #0984e3; font-weight: bold; margin-bottom: 15px; font-size: 14px; }
+
+        /* Task Cards */
+        .task-card { background: #fff; border: 2px solid #f0f0f0; padding: 20px; border-radius: 18px; margin-bottom: 20px; transition: 0.3s; }
+        .task-card.correct { border-color: var(--success); background: #f6fff8; }
+        .task-card.wrong { border-color: var(--error); background: #fff9f9; }
+        
+        .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 20px; }
+        .option-btn { background: #f1f2f6; border: 1px solid #dfe4ea; padding: 14px; border-radius: 10px; cursor: pointer; font-weight: 500; font-size: 14px; transition: 0.2s; }
+        .option-btn:hover { background: #dfe4ea; }
+        .result-msg { margin-top: 15px; font-weight: bold; text-align: center; }
+    </style>
+</head>
+<body>
+
+<div id="login-screen" class="container">
+    <h2>📝 Шалгалтын систем</h2>
+    <input type="text" id="province" placeholder="Аймаг / Хотын нэр">
+    <input type="text" id="school" placeholder="Сургуулийн нэр">
+    <input type="text" id="grade" placeholder="Анги (Жишээ нь: 9)">
+    <select id="subject-select">
+        <option value="">-- Хичээл сонгох --</option>
+        <option value="Байгалийн ухаан">Байгалийн ухаан</option>
+        <option value="Математик">Математик</option>
+        <option value="Монгол хэл">Монгол хэл</option>
+        <option value="Англи хэл">Англи хэл</option>
+        <option value="Нийгмийн ухаан">Нийгмийн ухаан</option>
+    </select>
+    <button class="btn-login" onclick="login()">Нэвтрэх</button>
+</div>
+
+<div id="main-content" class="container">
+    <div id="user-header" class="user-header"></div>
+    <div id="status-bar" class="status-bar">Ачаалж байна...</div>
+    <div id="task-list"></div>
+</div>
+
+<script>
+    // Чиний шинэ URL энд байна
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyrtINGpuNVygqaeHNAphqXeOvylpPfKAtJaZ9Z73GfgJNQ3PA7HhsDL5nND717YWaj/exec";
+
+    let userData = {};
+
+    function login() {
+        const province = document.getElementById('province').value.trim();
+        const school = document.getElementById('school').value.trim();
+        const grade = document.getElementById('grade').value.trim();
+        const subject = document.getElementById('subject-select').value;
+        const name = prompt("Та овог нэрээ оруулна уу:");
+
+        if(!province || !school || !grade || !subject || !name) {
+            alert("Мэдээллээ бүрэн оруулна уу!");
+            return;
+        }
+
+        userData = { province, school, grade, subject, name };
+
+        document.getElementById('login-screen').style.display = 'none';
+        document.getElementById('main-content').style.display = 'block';
+        document.getElementById('user-header').innerHTML = `<b>👤 Сурагч:</b> ${name}<br><b>🏫 Сургууль:</b> ${school} (${grade}-р анги)`;
+        
+        loadTasks();
+    }
+
+    async function loadTasks() {
+        // Ангиас зөвхөн тоог нь ялгаж авна (Жишээ нь: "9а" -> "9")
+        const gradeNo = userData.grade.replace(/\D/g, "");
+        const statusBar = document.getElementById('status-bar');
+
+        try {
+            const response = await fetch(`${SCRIPT_URL}?grade=${gradeNo}&subject=${userData.subject}`);
+            const tasks = await response.json();
+            const list = document.getElementById('task-list');
+            
+            list.innerHTML = "";
+            
+            if(tasks.length === 0) {
+                statusBar.innerText = "❌ Даалгавар олдсонгүй. Sheets дээрх анги, хичээлээ шалгана уу.";
+                return;
+            }
+
+            statusBar.innerText = `📊 Нийт ${tasks.length} даалгавар олдлоо.`;
+
+            tasks.forEach((task, index) => {
+                // Сонголтуудыг холих (Shuffle)
+                let options = task.options.filter(o => o !== "").sort(() => Math.random() - 0.5);
+
+                const card = document.createElement('div');
+                card.className = 'task-card';
+                card.id = `card-${index}`;
+                card.innerHTML = `
+                    <p><b>${index + 1}. ${task.text}</b></p>
+                    <div class="options-grid" id="opt-container-${index}">
+                        ${options.map(o => `
+                            <button class="option-btn" onclick="checkAnswer('${o}', '${task.answer}', ${index}, '${task.text}')">
+                                ${o}
+                            </button>
+                        `).join('')}
+                    </div>
+                    <div id="msg-${index}" class="result-msg"></div>
+                `;
+                list.appendChild(card);
+            });
+        } catch (error) {
+            statusBar.innerText = "⚠️ Холболтын алдаа гарлаа. URL-аа шалгана уу.";
+        }
+    }
+
+    async function checkAnswer(selected, correct, index, taskTitle) {
+        const isRight = selected === correct;
+        const msg = document.getElementById(`msg-${index}`);
+        const card = document.getElementById(`card-${index}`);
+        const container = document.getElementById(`opt-container-${index}`);
+
+        if(isRight) {
+            card.className = 'task-card correct';
+            msg.innerText = "✅ Зөв! Сайн байна.";
+            msg.style.color = "var(--success)";
+            container.style.pointerEvents = "none"; // Дахиж дарахыг хаана
+            confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 } });
+        } else {
+            card.className = 'task-card wrong';
+            msg.innerText = "❌ Буруу байна, дахин оролдоорой.";
+            msg.style.color = "var(--error)";
+            // Буруу бол 1 секундын дараа өнгийг нь буцаана
+            setTimeout(() => { card.className = 'task-card'; }, 1000);
+        }
+
+        // Үр дүнг Sheets рүү илгээх (Post)
+        fetch(SCRIPT_URL, {
+            method: 'POST',
+            mode: 'no-cors',
+            body: JSON.stringify({
+                type: "saveResult",
+                province: userData.province,
+                school: userData.school,
+                grade: userData.grade,
+                name: userData.name,
+                task: taskTitle,
+                status: isRight ? "Зөв" : "Буруу"
+            })
+        });
+    }
+</script>
+</body>
+</html>
